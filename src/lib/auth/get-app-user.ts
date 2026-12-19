@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { auth } from "@/lib/auth/server";
 import { syncUserToPrisma, type SyncedUser } from "@/lib/auth/sync-user";
 
 /**
@@ -6,11 +6,7 @@ import { syncUserToPrisma, type SyncedUser } from "@/lib/auth/sync-user";
  * Dipakai layout yang membutuhkan data user untuk `AppShell`.
  */
 export async function getAppUser(): Promise<SyncedUser | null> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) return null;
-  return syncUserToPrisma(user);
+  const { data } = await auth.getSession();
+  if (!data?.user) return null;
+  return syncUserToPrisma(data.user);
 }

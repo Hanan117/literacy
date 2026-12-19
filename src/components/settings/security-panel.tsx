@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useSyncExternalStore, type FormEvent } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { isAuthError } from "@neon/auth/next";
+import { authClient } from "@/lib/auth/client";
 import {
   PASSWORD_MIN_LENGTH,
   describeUserAgent,
@@ -81,31 +82,31 @@ export default function SecurityPanel({
     }
 
     setSaving(true);
-    const supabase = createClient();
 
-    const { error: verifyError } = await supabase.auth.signInWithPassword({
-      email: profile.email,
-      password: current,
-    });
+    try {
+      const { error: updateError } = await authClient.changePassword({
+        currentPassword: current,
+        newPassword: next,
+        revokeOtherSessions: keepOthers,
+      });
 
-    if (verifyError) {
-      setError("Kata sandi saat ini salah.");
+      if (updateError) {
+        setError(
+          isAuthError(updateError) && updateError.code === "invalid_credentials"
+            ? "Kata sandi saat ini salah."
+            : "Gagal memperbarui kata sandi. Coba lagi."
+        );
+        setSaving(false);
+        return;
+      }
+    } catch (err) {
+      setError(
+        isAuthError(err) && err.code === "invalid_credentials"
+          ? "Kata sandi saat ini salah."
+          : "Gagal memperbarui kata sandi. Coba lagi."
+      );
       setSaving(false);
       return;
-    }
-
-    const { error: updateError } = await supabase.auth.updateUser({
-      password: next,
-    });
-
-    if (updateError) {
-      setError("Gagal memperbarui kata sandi. Coba lagi.");
-      setSaving(false);
-      return;
-    }
-
-    if (keepOthers) {
-      await supabase.auth.signOut({ scope: "others" });
     }
 
     setCurrent("");

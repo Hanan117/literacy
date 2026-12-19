@@ -1,7 +1,8 @@
+import { Role } from "@prisma/client";
 import CatalogView from "@/components/catalog/catalog-view";
+import { getAppUser } from "@/lib/auth/get-app-user";
 import { resolveCoverUrl } from "@/lib/books/cover-url";
 import { prisma } from "@/lib/prisma";
-import { createClient } from "@/lib/supabase/server";
 import {
   formatReadingDuration,
   type CatalogBook,
@@ -9,11 +10,8 @@ import {
 } from "@/lib/data/catalog";
 
 export default async function KatalogPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  const isAdmin = user?.app_metadata?.role === "ADMIN";
+  const user = await getAppUser();
+  const isAdmin = user?.role === Role.ADMIN;
 
   const [books, categories, savedItems] = await Promise.all([
     prisma.book.findMany({

@@ -46,3 +46,6 @@ node_modules
 
 # Docker (keep local overrides out of git)
 docker-compose.override.yml
+# Dump database (mengandung data user, jangan di-commit)
+db_cluster-*.backup
+db_public_restore.sql

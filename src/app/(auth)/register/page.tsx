@@ -4,7 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { authClient } from "@/lib/auth/client";
 
 type Role = "READER" | "ADMIN";
 
@@ -26,16 +26,11 @@ export default function RegisterPage() {
     if (role === "ADMIN") {
       setInfo("Pendaftaran admin dengan PIN hanya tersedia melalui email dan kata sandi.");
     }
-    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-      setError("Login sosial belum dikonfigurasi.");
-      return;
-    }
     setLoading(true);
     try {
-      const supabase = createClient();
-      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+      const { error: oauthError } = await authClient.signIn.social({
         provider,
-        options: { redirectTo: `${window.location.origin}/auth/callback?next=/katalog` },
+        callbackURL: `${window.location.origin}/katalog`,
       });
       if (oauthError) {
         setError(oauthError.message || "Gagal memulai login sosial.");
@@ -78,8 +73,7 @@ export default function RegisterPage() {
         setLoading(false);
         return;
       }
-      const supabase = createClient();
-      const { error: signInError } = await supabase.auth.signInWithPassword({
+      const { error: signInError } = await authClient.signIn.email({
         email: email.trim(),
         password,
       });

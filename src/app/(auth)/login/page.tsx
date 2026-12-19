@@ -4,11 +4,11 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useEffect, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { authClient } from "@/lib/auth/client";
 
-function friendlyAuthError(message?: string) {
+function friendlyAuthError(message?: string, code?: string) {
   const text = (message || "").toLowerCase();
-  if (text.includes("invalid login credentials") || text.includes("invalid credentials")) {
+  if (code === "invalid_credentials" || text.includes("invalid login credentials") || text.includes("invalid credentials") || text.includes("invalid email or password")) {
     return "Email atau kata sandi salah.";
   }
   if (text.includes("email not confirmed")) {
@@ -26,14 +26,14 @@ function friendlyAuthError(message?: string) {
     text.includes("connection refused") ||
     text.includes("econnrefused")
   ) {
-    return "Server autentikasi tidak dapat dihubungi. Pastikan Supabase lokal berjalan, lalu coba lagi.";
+    return "Server autentikasi tidak dapat dihubungi. Coba lagi beberapa saat lagi.";
   }
   if (
     text.includes("redirect_uri_mismatch") ||
     text.includes("invalid redirect") ||
     text.includes("redirect uri")
   ) {
-    return "Konfigurasi login sosial belum sesuai. Redirect URI belum terdaftar di Google/Apple atau Supabase.";
+    return "Konfigurasi login sosial belum sesuai. Pastikan origin aplikasi sudah terdaftar di Neon Auth.";
   }
   if (
     text.includes("provider_not_configured") ||
@@ -43,7 +43,7 @@ function friendlyAuthError(message?: string) {
     return "Login sosial belum diaktifkan. Hubungi administrator.";
   }
   if (text.includes("oauth") || text.includes("social")) {
-    return "Login sosial gagal. Pastikan Google/Apple sudah diaktifkan di Supabase dan coba lagi.";
+    return "Login sosial gagal. Pastikan Google/Apple sudah diaktifkan di Neon Auth dan coba lagi.";
   }
   return "Gagal masuk. Coba lagi.";
 }
@@ -60,16 +60,15 @@ function LoginContent() {
   const error =
     formError ??
     (queryError === "oauth"
-      ? "Login sosial gagal. Pastikan Google/Apple sudah diaktifkan di Supabase dan redirect URI terdaftar dengan benar."
+      ? "Login sosial gagal. Pastikan Google/Apple sudah diaktifkan di Neon Auth dan origin aplikasi terdaftar."
       : queryError === "config"
         ? "Login sosial belum dikonfigurasi di server."
         : null);
 
   // Sudah punya sesi? Jangan tampilkan form login lagi.
   useEffect(() => {
-    const supabase = createClient();
-    supabase.auth.getUser().then(({ data }) => {
-      if (!data.user) return;
+    authClient.getSession().then(({ data }) => {
+      if (!data?.user) return;
       const raw = searchParams.get("returnTo");
       const target =
         raw && raw.startsWith("/") && !raw.startsWith("//") ? raw : "/katalog";
@@ -79,19 +78,14 @@ function LoginContent() {
 
   async function handleOAuth(provider: "google" | "apple") {
     setFormError(null);
-    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-      setFormError("Login sosial belum dikonfigurasi.");
-      return;
-    }
     setLoading(true);
     try {
-      const supabase = createClient();
-      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+      const { error: oauthError } = await authClient.signIn.social({
         provider,
-        options: { redirectTo: `${window.location.origin}/auth/callback?next=/katalog` },
+        callbackURL: `${window.location.origin}/katalog`,
       });
       if (oauthError) {
-        setFormError(friendlyAuthError(oauthError.message));
+        setFormError(friendlyAuthError(oauthError.message, oauthError.code));
         setLoading(false);
       }
     } catch (err) {
@@ -105,13 +99,12 @@ function LoginContent() {
     setFormError(null);
     setLoading(true);
     try {
-      const supabase = createClient();
-      const { error: signInError } = await supabase.auth.signInWithPassword({
+      const { error: signInError } = await authClient.signIn.email({
         email: email.trim(),
         password,
       });
       if (signInError) {
-        setFormError(friendlyAuthError(signInError.message));
+        setFormError(friendlyAuthError(signInError.message, signInError.code));
         setLoading(false);
         return;
       }

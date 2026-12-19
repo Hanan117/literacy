@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAppUser } from "@/lib/auth/get-app-user";
-import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { prisma } from "@/lib/prisma";
 
 const BUCKET = "avatars";
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -88,13 +89,10 @@ export async function POST(req: Request) {
     const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
     const avatarUrl = data.publicUrl;
 
-    // updateUser menggabungkan data, jadi name/handle/bio tetap utuh.
-    const auth = await createClient();
-    const { error: authError } = await auth.auth.updateUser({
+    await prisma.user.update({
+      where: { id: user.id },
       data: { avatarUrl },
     });
-
-    if (authError) throw authError;
 
     return NextResponse.json({ avatarUrl });
   } catch (error) {
@@ -113,13 +111,10 @@ export async function DELETE() {
   try {
     await clearFolder(createAdminClient(), user.id);
 
-    // null, bukan delete key: updateUser hanya menggabungkan, tidak menghapus.
-    const auth = await createClient();
-    const { error: authError } = await auth.auth.updateUser({
+    await prisma.user.update({
+      where: { id: user.id },
       data: { avatarUrl: null },
     });
-
-    if (authError) throw authError;
 
     return NextResponse.json({ avatarUrl: null });
   } catch (error) {

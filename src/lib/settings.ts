@@ -135,6 +135,32 @@ export function readProfileMetadata(metadata: unknown): ProfileMetadata {
   };
 }
 
+export type PrivacyValidation =
+  | { ok: true; value: PrivacyPreferences }
+  | { ok: false; error: string };
+
+export function validatePrivacyInput(input: unknown): PrivacyValidation {
+  const raw = asRecord(input);
+  const keys: (keyof PrivacyPreferences)[] = [
+    "publishMargins",
+    "spoilerBlur",
+    "discussionEmail",
+  ];
+
+  if (!keys.every((key) => typeof raw[key] === "boolean")) {
+    return { ok: false, error: "Preferensi privasi tidak valid." };
+  }
+
+  return {
+    ok: true,
+    value: {
+      publishMargins: raw.publishMargins as boolean,
+      spoilerBlur: raw.spoilerBlur as boolean,
+      discussionEmail: raw.discussionEmail as boolean,
+    },
+  };
+}
+
 export function readPrivacyMetadata(metadata: unknown): PrivacyPreferences {
   const raw = asRecord(metadata);
   const stored = asRecord(raw.privacy);

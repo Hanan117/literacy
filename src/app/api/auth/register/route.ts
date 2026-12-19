@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
-import { createAdminClient } from "@/lib/supabase/server";
+import { auth } from "@/lib/auth/server";
 import { syncUserToPrisma } from "@/lib/auth/sync-user";
-
-type Role = "READER" | "ADMIN";
+import { Role } from "@prisma/client";
 
 function safePinMatch(input: string, secret: string) {
   const a = Buffer.from(input);
@@ -14,9 +13,9 @@ function safePinMatch(input: string, secret: string) {
 
 export async function POST(req: Request) {
   try {
-    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    if (!process.env.NEON_AUTH_BASE_URL || !process.env.NEON_AUTH_COOKIE_SECRET) {
       return NextResponse.json(
-        { error: "Auth belum dikonfigurasi. Periksa NEXT_PUBLIC_SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY." },
+        { error: "Auth belum dikonfigurasi. Periksa NEON_AUTH_BASE_URL dan NEON_AUTH_COOKIE_SECRET." },
         { status: 500 }
       );
     }
@@ -41,7 +40,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Kata sandi minimal 8 karakter." }, { status: 400 });
     }
 
-    let finalRole: Role = "READER";
+    let finalRole: Role = Role.READER;
     if (role === "ADMIN") {
       const secret = process.env.ADMIN_REGISTRATION_PIN || "";
       if (!secret) {
@@ -53,31 +52,20 @@ export async function POST(req: Request) {
       if (!safePinMatch(adminPin, secret)) {
         return NextResponse.json({ error: "PIN admin tidak valid." }, { status: 403 });
       }
-      finalRole = "ADMIN";
+      finalRole = Role.ADMIN;
     }
 
-    const supabase = createAdminClient();
-    const { data, error } = await supabase.auth.admin.createUser({
-      email,
-      password,
-      email_confirm: true,
-      user_metadata: { name, role: finalRole },
-      app_metadata: { role: finalRole },
-    });
+    const { data, error } = await auth.signUp.email({ email, password, name });
 
-    if (error) {
-      const msg = /already|exists|registered/i.test(error.message)
+    if (error || !data?.user) {
+      const msg = error?.code === "user_already_exists" || /already|exists|registered/i.test(error?.message || "")
         ? "Email sudah terdaftar."
-        : error.message || "Gagal membuat akun.";
+        : error?.message || "Gagal membuat akun.";
       return NextResponse.json({ error: msg }, { status: 400 });
     }
 
-    if (!data.user) {
-      return NextResponse.json({ error: "Gagal membuat akun." }, { status: 500 });
-    }
-
     try {
-      await syncUserToPrisma(data.user);
+      await syncUserToPrisma(data.user, finalRole);
     } catch {
       return NextResponse.json(
         { error: "Akun dibuat, tetapi gagal menyiapkan profil pengguna." },

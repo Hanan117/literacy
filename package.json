@@ -15,9 +15,9 @@
     "db:seed": "bun prisma/seed.ts"
   },
   "dependencies": {
+    "@neon/auth": "^0.9.0",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
-    "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.0",
     "clsx": "^2.1.1",
     "lucide-react": "^0.546.0",

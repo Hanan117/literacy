@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { authClient } from "@/lib/auth/client";
 
 type NavItem = {
   label: string;
@@ -153,8 +153,9 @@ function UserCard({ user }: { user?: AppUser | null }) {
     if (signingOut) return;
     setSigningOut(true);
     try {
-      const supabase = createClient();
-      await supabase.auth.signOut();
+      await authClient.signOut();
+    } catch {
+      // Tetap arahkan ke halaman login meski server tidak dapat dihubungi.
     } finally {
       router.push("/login");
       router.refresh();

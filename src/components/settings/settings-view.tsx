@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
-import { createClient } from "@/lib/supabase/client";
 import {
   BIO_MAX_LENGTH,
   initials,
@@ -248,10 +247,19 @@ export default function SettingsView({
     setSavingPrefs(true);
     setPrefsError(null);
 
-    const supabase = createClient();
-    const { error } = await supabase.auth.updateUser({ data: { privacy: prefs } });
+    try {
+      const response = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ privacy: prefs }),
+      });
 
-    if (error) {
+      if (!response.ok) {
+        setPrefsError("Gagal menyimpan preferensi. Coba lagi.");
+        setSavingPrefs(false);
+        return;
+      }
+    } catch {
       setPrefsError("Gagal menyimpan preferensi. Coba lagi.");
       setSavingPrefs(false);
       return;

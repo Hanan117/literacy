@@ -10,9 +10,7 @@ import {
   estimateReadingMinutes,
   formatReadingHours,
   readPrivacyMetadata,
-  readProfileMetadata,
 } from "@/lib/settings";
-import { createClient } from "@/lib/supabase/server";
 
 function formatDate(value: Date) {
   return new Intl.DateTimeFormat("id-ID", {
@@ -29,49 +27,48 @@ export default async function PengaturanPage() {
     redirect(`/login?returnTo=${encodeURIComponent("/pengaturan")}`);
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user: authUser },
-  } = await supabase.auth.getUser();
+  const account = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: {
+      handle: true,
+      bio: true,
+      avatarUrl: true,
+      privacy: true,
+      createdAt: true,
+      updatedAt: true,
+    },
+  });
 
-  const metadata = authUser?.user_metadata;
-  const storedProfile = readProfileMetadata(metadata);
-  const privacy = readPrivacyMetadata(metadata);
-  const emailVerified = Boolean(authUser?.email_confirmed_at);
+  const privacy = readPrivacyMetadata({ privacy: account?.privacy });
 
-  const [account, progressRows, annotationCount, collectionRows] =
-    await Promise.all([
-      prisma.user.findUnique({
-        where: { id: user.id },
-        select: { createdAt: true, updatedAt: true },
-      }),
-      prisma.progress.findMany({
-        where: { userId: user.id, book: { deletedAt: null } },
-        select: {
-          percentage: true,
-          book: { select: { estimatedMinutes: true, pdfPageCount: true } },
-        },
-      }),
-      prisma.bookmark.count({
-        where: { userId: user.id, note: { not: null } },
-      }),
-      prisma.collectionItem.findMany({
-        where: { userId: user.id, book: { deletedAt: null } },
-        orderBy: { createdAt: "desc" },
-        select: {
-          book: {
-            select: {
-              id: true,
-              slug: true,
-              title: true,
-              author: true,
-              series: true,
-              coverUrl: true,
-            },
+  const [progressRows, annotationCount, collectionRows] = await Promise.all([
+    prisma.progress.findMany({
+      where: { userId: user.id, book: { deletedAt: null } },
+      select: {
+        percentage: true,
+        book: { select: { estimatedMinutes: true, pdfPageCount: true } },
+      },
+    }),
+    prisma.bookmark.count({
+      where: { userId: user.id, note: { not: null } },
+    }),
+    prisma.collectionItem.findMany({
+      where: { userId: user.id, book: { deletedAt: null } },
+      orderBy: { createdAt: "desc" },
+      select: {
+        book: {
+          select: {
+            id: true,
+            slug: true,
+            title: true,
+            author: true,
+            series: true,
+            coverUrl: true,
           },
         },
-      }),
-    ]);
+      },
+    }),
+  ]);
 
   const readingMinutes = estimateReadingMinutes(
     progressRows.map((row) => ({
@@ -104,16 +101,12 @@ export default async function PengaturanPage() {
         name: user.name?.trim() || emailPrefix,
         email: user.email,
         role: user.role,
-        handle: storedProfile.handle || emailPrefix,
-        bio: storedProfile.bio,
-        avatarUrl: storedProfile.avatarUrl,
-        emailVerified,
+        handle: account?.handle || emailPrefix,
+        bio: account?.bio || "",
+        avatarUrl: account?.avatarUrl || "",
+        emailVerified: user.emailVerified,
         memberSince: formatDate(account?.createdAt ?? new Date()),
-        updatedAtLabel: formatDate(
-          authUser?.updated_at
-            ? new Date(authUser.updated_at)
-            : (account?.updatedAt ?? new Date())
-        ),
+        updatedAtLabel: formatDate(account?.updatedAt ?? new Date()),
       }}
       stats={stats}
       favorites={favorites}

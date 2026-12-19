@@ -1,16 +1,11 @@
-import type { User } from "@supabase/supabase-js";
-import { createClient } from "@/lib/supabase/server";
+import { Role } from "@prisma/client";
+import { getAppUser } from "@/lib/auth/get-app-user";
 
 /**
  * Ambil user yang sedang login dan pastikan role-nya ADMIN.
  * Dipakai di Route Handler agar otorisasi tidak bergantung pada UI.
  */
-export async function getAdminUser(): Promise<User | null> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user || user.app_metadata?.role !== "ADMIN") return null;
-  return user;
+export async function getAdminUser() {
+  const user = await getAppUser();
+  return user?.role === Role.ADMIN ? user : null;
 }
